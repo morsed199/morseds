@@ -1,0 +1,83 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>VSOL OLT Management</title>
+  <style>
+    body{font-family:Arial,sans-serif;margin:24px;background:#f4f6f8}
+    .grid{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+    .card{background:white;padding:16px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;border-bottom:1px solid #eee;text-align:left}
+    .online{color:#007a3d;font-weight:bold}
+    .offline{color:#b00020;font-weight:bold}
+    input,button{padding:8px}
+    pre{max-height:120px;overflow:auto;background:#111;color:#0f0;padding:8px}
+  </style>
+</head>
+<body>
+  <h1>VSOL OLT Management System (Telnet)</h1>
+  <div class="grid">
+    <div class="card">
+      <h2>ONU List & Live Status</h2>
+      <button onclick="refreshOnus()">Refresh ONU</button>
+      <table id="onuTable">
+        <thead><tr><th>PON</th><th>SN</th><th>Status</th><th>RX/TX</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Job Queue (Most Important)</h2>
+      <input id="commandInput" placeholder="e.g. show onu all" style="width:100%"/>
+      <button onclick="enqueue()">Enqueue Telnet Command</button>
+      <h3>Queue / History</h3>
+      <table id="jobTable">
+        <thead><tr><th>Status</th><th>Command</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    async function refreshOnus(){
+      const data = await fetch('/api/onus').then(r=>r.json());
+      const tbody = document.querySelector('#onuTable tbody');
+      tbody.innerHTML = '';
+      for(const onu of data.onus){
+        const p = await fetch(`/api/power/${onu.sn}`).then(r=>r.json());
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${onu.pon}</td><td>${onu.sn}</td><td class="${onu.status}">${onu.status}</td><td>RX ${p.rx_dbm ?? '-'} dBm / TX ${p.tx_dbm ?? '-'} dBm</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function enqueue(){
+      const command = document.getElementById('commandInput').value;
+      const res = await fetch('/api/jobs', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({command})
+      });
+      if(!res.ok){ alert('Failed to enqueue'); return; }
+      document.getElementById('commandInput').value = '';
+      refreshJobs();
+    }
+
+    async function refreshJobs(){
+      const data = await fetch('/api/jobs').then(r=>r.json());
+      const tbody = document.querySelector('#jobTable tbody');
+      tbody.innerHTML = '';
+      for(const j of data.jobs){
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${j.status}</td><td title="${j.result || j.error || ''}">${j.command}</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    refreshOnus();
+    refreshJobs();
+    setInterval(refreshOnus, 5000);
+    setInterval(refreshJobs, 2000);
+  </script>
+</body>
+</html>
